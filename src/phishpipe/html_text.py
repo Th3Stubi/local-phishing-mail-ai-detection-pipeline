@@ -1,21 +1,7 @@
 """Turn the HTML of an email into plain text with URL placeholders.
 
-Only the Python standard library is used (html.parser).
-
-Rules:
-- Text inside <head>, <script>, <style>, <noscript> and <template> is dropped.
-- Block tags (p, div, br, tr, li, h1-h6, ...) start a new line.
-- Entities (&amp;, &nbsp;, &#39;, ...) are decoded. Runs of white space become one space.
-- Images are dropped (also their alt text).
-- Hidden text (for example display:none) is kept for now.
-- A link <a href="TARGET">TEXT</a> becomes "TEXT (TARGET)". If TEXT is empty or the
-  same as TARGET, it becomes just "TARGET". So a link text that shows one URL while
-  the target is another keeps both URLs.
-- Targets that start with "#", "mailto:", "javascript:" or "tel:" are not URLs:
-  only the link text is kept.
-
-All URLs (link targets and URLs in the visible text) are replaced by {{URL_1}},
-{{URL_2}}, ... in the order they appear in the text.
+A link becomes "TEXT (URL)", or just "URL" if the text is empty or the same.
+All URLs become {{URL_1}}, {{URL_2}}, ... in text order.
 """
 
 from __future__ import annotations
