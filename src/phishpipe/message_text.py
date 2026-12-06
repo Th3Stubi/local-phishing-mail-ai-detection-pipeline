@@ -1,8 +1,8 @@
-"""Read and replace the plain text part of an email.
+"""Read the plain text and HTML parts of an email, and replace the plain text part.
 
-Only the first text/plain part (not an attachment) counts as the mail text.
-Emails without such a part (for example HTML only) give None. The caller
-logs them with the reason NO_PLAIN_TEXT and skips them for now.
+Only the first text/plain part and the first text/html part (not attachments)
+are used. A missing part gives None. Which part becomes the mail text is
+decided in mail_text.py.
 
 When the text is replaced, only that part changes. The top-level headers
 (From, To, Subject, Date, Received, ...) are not touched. The part is
@@ -16,14 +16,12 @@ from __future__ import annotations
 import quopri
 from email.message import Message
 
-NO_PLAIN_TEXT = "no_plain_text"
 
-
-def _find_plain_part(msg: Message) -> Message | None:
+def _find_part(msg: Message, content_type: str) -> Message | None:
     for part in msg.walk():
         if part.is_multipart():
             continue
-        if part.get_content_type() != "text/plain":
+        if part.get_content_type() != content_type:
             continue
         if part.get_content_disposition() == "attachment":
             continue
@@ -31,9 +29,11 @@ def _find_plain_part(msg: Message) -> Message | None:
     return None
 
 
-def get_plain_text(msg: Message) -> str | None:
-    """Return the decoded plain text, or None if the email has no text/plain part."""
-    part = _find_plain_part(msg)
+def _find_plain_part(msg: Message) -> Message | None:
+    return _find_part(msg, "text/plain")
+
+
+def _decode_part(part: Message | None) -> str | None:
     if part is None:
         return None
     raw = part.get_payload(decode=True)
@@ -44,6 +44,16 @@ def get_plain_text(msg: Message) -> str | None:
         return raw.decode(charset, errors="replace")
     except LookupError:  # unknown charset name
         return raw.decode("utf-8", errors="replace")
+
+
+def get_plain_text(msg: Message) -> str | None:
+    """Return the decoded plain text, or None if the email has no text/plain part."""
+    return _decode_part(_find_plain_part(msg))
+
+
+def get_html(msg: Message) -> str | None:
+    """Return the decoded HTML source, or None if the email has no text/html part."""
+    return _decode_part(_find_part(msg, "text/html"))
 
 
 def set_plain_text(msg: Message, text: str) -> None:
