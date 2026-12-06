@@ -1,16 +1,7 @@
 """Pick the mail text of an email and hide its URLs behind placeholders.
 
-Rule: the HTML part is preferred, because it is the part a
-mail program shows (RFC 2046: the last alternative is the preferred one).
-- The email has an HTML part with text: use the HTML, turned into text.
-- Otherwise: use the text/plain part, if it has text.
-- Otherwise: no mail text. The caller logs the reason NO_TEXT and skips the mail.
-
-"Has text" means: at least one letter or digit outside the URL placeholders.
-So an HTML mail that is only an image with a link counts as empty.
-
-The result says which part was used (source "html" or "plain"). Q0, Q1 and Q2 of
-one mail use the same text, so they always share the source.
+The HTML part (as text) is preferred, text/plain is the fallback.
+No usable text gives None (reason NO_TEXT).
 """
 
 from __future__ import annotations
