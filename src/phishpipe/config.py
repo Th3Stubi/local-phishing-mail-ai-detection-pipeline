@@ -12,8 +12,18 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config.yaml"
 
 
 @dataclass(frozen=True)
+class ModelConfig:
+    name: str
+    host: str
+    temperature: float
+    num_ctx: int
+    think: bool
+    timeout_s: float
+
+
+@dataclass(frozen=True)
 class Config:
-    model_name: str
+    model: ModelConfig
     seed: int
     raw_dir: Path
     interim_dir: Path
@@ -28,9 +38,17 @@ def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     base = path.parent
     paths = data["paths"]
+    m = data["model"]
     cutoff = datetime.strptime(str(data["date_cutoff"]), "%Y-%m-%d").replace(tzinfo=UTC)
     return Config(
-        model_name=data["model"]["name"],
+        model=ModelConfig(
+            name=str(m["name"]),
+            host=str(m["host"]),
+            temperature=float(m["temperature"]),
+            num_ctx=int(m["num_ctx"]),
+            think=bool(m["think"]),
+            timeout_s=float(m["timeout_s"]),
+        ),
         seed=int(data["seed"]),
         raw_dir=base / paths["raw"],
         interim_dir=base / paths["interim"],

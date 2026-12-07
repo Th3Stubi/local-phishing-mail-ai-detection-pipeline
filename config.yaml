@@ -1,8 +1,13 @@
 # Project settings. Paths are relative to the folder of this file.
 
 model:
-  # Placeholder. The real model name is decided later and is never hard-coded.
-  name: "PLACEHOLDER_MODEL_NAME"
+  name: "gemma4:e4b"
+  host: "http://localhost:11434"
+  # Proposals, not decided yet:
+  temperature: 0.2
+  num_ctx: 4096       # context window in tokens (prompt + answer)
+  think: false        # no "thinking" output, only the answer
+  timeout_s: 600      # per request
 
 # Placeholder value, not decided yet.
 seed: 42
