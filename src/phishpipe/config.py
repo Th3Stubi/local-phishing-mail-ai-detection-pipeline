@@ -19,6 +19,7 @@ class Config:
     interim_dir: Path
     processed_dir: Path
     metadata_file: Path
+    texts_dir: Path  # text table, one JSONL file per level
     date_cutoff: datetime  # timezone-aware, UTC
 
 
@@ -35,5 +36,6 @@ def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
         interim_dir=base / paths["interim"],
         processed_dir=base / paths["processed"],
         metadata_file=base / paths["metadata"],
+        texts_dir=base / paths["texts"],
         date_cutoff=cutoff,
     )
