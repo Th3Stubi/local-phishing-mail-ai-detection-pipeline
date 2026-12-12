@@ -15,16 +15,22 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config.yaml"
 class ModelConfig:
     name: str
     host: str
-    temperature: float
     num_ctx: int
     think: bool
     timeout_s: float
 
 
 @dataclass(frozen=True)
+class LevelConfig:
+    prompt_file: Path
+    temperature: float
+
+
+@dataclass(frozen=True)
 class Config:
     model: ModelConfig
     seed: int
+    levels: dict[str, LevelConfig]  # "Q1", "Q2", ...
     raw_dir: Path
     interim_dir: Path
     processed_dir: Path
@@ -44,12 +50,18 @@ def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
         model=ModelConfig(
             name=str(m["name"]),
             host=str(m["host"]),
-            temperature=float(m["temperature"]),
             num_ctx=int(m["num_ctx"]),
             think=bool(m["think"]),
             timeout_s=float(m["timeout_s"]),
         ),
         seed=int(data["seed"]),
+        levels={
+            str(name): LevelConfig(
+                prompt_file=base / level["prompt"],
+                temperature=float(level["temperature"]),
+            )
+            for name, level in data["levels"].items()
+        },
         raw_dir=base / paths["raw"],
         interim_dir=base / paths["interim"],
         processed_dir=base / paths["processed"],

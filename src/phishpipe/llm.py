@@ -1,6 +1,7 @@
 """Send a text to the local Ollama model and get the answer.
 
-Only hosts on this machine are allowed. Seed, temperature and context size come from config.yaml.
+Only hosts on this machine are allowed. Seed and context size come from config.yaml,
+the temperature is given per call (one per rewrite level).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from phishpipe.config import DEFAULT_CONFIG, ModelConfig, load_config
+from phishpipe.prompts import load_prompt
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
@@ -50,14 +52,14 @@ class LocalLlm:
         name = self.model.name
         raise LookupError(f"model {name!r} not found, run: ollama pull {name}")
 
-    def ask(self, system: str, user: str) -> LlmAnswer:
+    def ask(self, system: str, user: str, temperature: float) -> LlmAnswer:
         start = time.perf_counter()
         response = self.client.chat(
             model=self.model.name,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             think=self.model.think,
             options={
-                "temperature": self.model.temperature,
+                "temperature": temperature,
                 "seed": self.seed,
                 "num_ctx": self.model.num_ctx,
             },
@@ -71,10 +73,6 @@ class LocalLlm:
         )
 
 
-SMOKE_SYSTEM = (
-    "Fix spelling and grammar in the email. Keep {{URL_n}} placeholders exactly. "
-    "Answer with the email text only."
-)
 SMOKE_TEXT = (
     "Dear costumer,\nyour acount was lockd. Plese login at {{URL_1}} to unlok it.\nThank you"
 )
@@ -82,13 +80,17 @@ SMOKE_TEXT = (
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Send one made-up test email to the local model.")
+    ap.add_argument("--level", default="Q1", help="rewrite level from config.yaml, e.g. Q1 or Q2")
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     args = ap.parse_args(argv)
 
     config = load_config(args.config)
+    prompt = load_prompt(config, args.level)
     llm = LocalLlm(config.model, config.seed)
     print(f"model:  {config.model.name}  digest: {llm.digest()}")
-    answer = llm.ask(SMOKE_SYSTEM, SMOKE_TEXT)
+    print(f"level:  {prompt.level}  temperature: {prompt.temperature}")
+    print(f"prompt: {prompt.sha256[:12]}")
+    answer = llm.ask(prompt.text, SMOKE_TEXT, prompt.temperature)
     print(f"time:   {answer.duration_s:.1f} s  done: {answer.done_reason}")
     print(f"tokens: prompt {answer.prompt_tokens}, answer {answer.answer_tokens}")
     print("--- input ---\n" + SMOKE_TEXT)

@@ -3,14 +3,21 @@
 model:
   name: "gemma4:e4b"
   host: "http://localhost:11434"
-  # Proposals, not decided yet:
-  temperature: 0.2
   num_ctx: 4096       # context window in tokens (prompt + answer)
   think: false        # no "thinking" output, only the answer
   timeout_s: 600      # per request
 
-# Placeholder value, not decided yet.
 seed: 42
+
+# Rewrite levels: prompt file (relative to this file) and temperature.
+# Temperatures may change after the 20-mail test.
+levels:
+  Q1:
+    prompt: prompts/q1_fix_errors.txt
+    temperature: 0.2
+  Q2:
+    prompt: prompts/q2_professional.txt
+    temperature: 0.6
 
 paths:
   raw: data/raw
