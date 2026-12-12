@@ -41,7 +41,7 @@ def model():
 def test_ask_sends_settings_and_returns_answer(model):
     client = FakeClient()
     llm = LocalLlm(model, seed=7, client=client)
-    answer = llm.ask("system prompt", "user text")
+    answer = llm.ask("system prompt", "user text", temperature=0.3)
 
     assert answer.text == "Fixed text {{URL_1}}"
     assert answer.done_reason == "stop"
@@ -57,7 +57,7 @@ def test_ask_sends_settings_and_returns_answer(model):
     ]
     assert call["think"] is model.think
     assert call["options"] == {
-        "temperature": model.temperature,
+        "temperature": 0.3,
         "seed": 7,
         "num_ctx": model.num_ctx,
     }
@@ -65,12 +65,12 @@ def test_ask_sends_settings_and_returns_answer(model):
 
 def test_empty_content_becomes_empty_string(model):
     llm = LocalLlm(model, seed=1, client=FakeClient(content=None))
-    assert llm.ask("s", "u").text == ""
+    assert llm.ask("s", "u", 0.2).text == ""
 
 
 def test_cut_off_answer_is_reported(model):
     llm = LocalLlm(model, seed=1, client=FakeClient(done_reason="length"))
-    assert llm.ask("s", "u").done_reason == "length"
+    assert llm.ask("s", "u", 0.2).done_reason == "length"
 
 
 def test_digest(model):
