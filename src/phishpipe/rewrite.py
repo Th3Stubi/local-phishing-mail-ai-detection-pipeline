@@ -1,13 +1,15 @@
 """Rewrite Q0 texts into Q1/Q2 with the local model and check every answer.
 
 Rows are appended one by one. A new run skips mails that already have a row or a
-reject for that level, so a stopped run continues where it ended. Each run adds one
-record to runs.jsonl (model, digest, Ollama version, prompts, seed, counts, time).
+reject for that level, so a stopped run continues where it ended. Each run writes a
+record to runs.jsonl at the start (status "running") and again at the end; the last
+record of a run_id counts. A run that was killed stays "running".
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import random
 import time
@@ -50,6 +52,19 @@ def _new_run_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
 
 
+def read_runs(out_dir: Path) -> list[dict]:
+    """The last record of every run, in start order."""
+    path = out_dir / RUNS_FILE
+    if not path.exists():
+        return []
+    runs: dict[str, dict] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            record = json.loads(line)
+            runs[record["run_id"]] = record
+    return list(runs.values())
+
+
 def run_rewrite(
     config: Config,
     levels: list[str],
@@ -84,6 +99,7 @@ def run_rewrite(
         "counts": {},
         "llm_seconds": {},
     }
+    append_jsonl(out_dir / RUNS_FILE, record)  # so even a killed run has its settings logged
     log.info("run %s: %d mails, levels %s, out %s", run_id, len(rows), levels, out_dir)
     start = time.perf_counter()
 
@@ -172,7 +188,11 @@ def main(argv: list[str] | None = None) -> int:
     config = load_config(args.config)
     out_dir = config.texts_dir if args.final else (args.out or config.trial_dir)
     levels = [level.strip() for level in args.levels.split(",") if level.strip()]
-    run_rewrite(config, levels, out_dir, args.limit)
+    try:
+        run_rewrite(config, levels, out_dir, args.limit)
+    except KeyboardInterrupt:
+        log.warning("stopped with Ctrl+C. Finished rows are saved; run the same command to go on.")
+        return 130
     return 0
 
 
