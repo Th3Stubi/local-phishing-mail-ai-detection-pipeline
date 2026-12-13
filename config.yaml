@@ -4,6 +4,7 @@ model:
   name: "gemma4:e4b"
   host: "http://localhost:11434"
   num_ctx: 4096       # context window in tokens (prompt + answer)
+  max_input_chars: 6000  # system prompt + mail text; longer mails are rejected, not cut
   think: false        # no "thinking" output, only the answer
   timeout_s: 600      # per request
 

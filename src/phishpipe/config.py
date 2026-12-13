@@ -16,6 +16,7 @@ class ModelConfig:
     name: str
     host: str
     num_ctx: int
+    max_input_chars: int
     think: bool
     timeout_s: float
 
@@ -51,6 +52,7 @@ def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
             name=str(m["name"]),
             host=str(m["host"]),
             num_ctx=int(m["num_ctx"]),
+            max_input_chars=int(m["max_input_chars"]),
             think=bool(m["think"]),
             timeout_s=float(m["timeout_s"]),
         ),
