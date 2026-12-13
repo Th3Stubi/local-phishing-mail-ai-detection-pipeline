@@ -203,3 +203,15 @@ def test_ctrl_c_gives_short_message_and_exit_code(monkeypatch, caplog):
     monkeypatch.setattr(rewrite, "run_rewrite", stop)
     assert rewrite.main(["--levels", "Q1", "--limit", "1"]) == 130
     assert "Ctrl+C" in caplog.text
+
+
+def test_edge_placeholder_lines_are_not_sent_and_put_back(config):
+    text = "{{URL_1}}\n\nMail 9: plese login at {{URL_2}}."
+    row = replace(q0_row(9, text), urls=["http://example.com/logo", "http://example.com/9"])
+    write_jsonl(table_file(config.texts_dir, "Q0"), [row])
+    llm = FakeLlm()
+    run_rewrite(config, ["Q2"], config.trial_dir, llm=llm)
+
+    assert llm.calls[0][0] == "Mail 9: plese login at {{URL_2}}."
+    [written] = rows(table_file(config.trial_dir, "Q2"))
+    assert written.text == "{{URL_1}}\n\nMail 9: please log in at {{URL_2}}."

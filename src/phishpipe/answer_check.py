@@ -1,7 +1,8 @@
-"""Check an LLM call: input not too long or cut, answer not cut, no refusal, no preamble.
+"""Check an LLM call: input not too long or cut, answer not cut, no refusal, no preamble,
+nothing invented (new year, copyright line, "[... placeholder]").
 
 Answers are only rejected, never repaired. A phrase that is already in the original
-mail never counts as refusal or preamble. Details contain numbers or our own
+mail never counts as refusal, preamble or invented content. Details contain numbers or our own
 pattern names only, never mail content.
 """
 
@@ -9,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from phishpipe.edge_lines import join_edges
 from phishpipe.integrity import CheckResult, check_rewrite
 from phishpipe.llm import LlmAnswer
 
@@ -18,6 +20,7 @@ TOKEN_COUNT_MISSING = "token_count_missing"
 ANSWER_CUT_OFF = "answer_cut_off"
 REFUSAL = "refusal"
 PREAMBLE = "preamble"
+INVENTED_CONTENT = "invented_content"
 
 # Measured 2026-12-13: normal input 4.2-4.6 chars per token, silently cut input 11-19.
 MAX_CHARS_PER_TOKEN = 8.0
@@ -40,6 +43,11 @@ _PREAMBLE_LAST_LINE = {
     "outro": r"^(?:let me know|i hope this helps|feel free to|hope this helps)\b",
 }
 _CODE_FENCE = "```"
+_INVENTED_PATTERNS = {
+    "copyright": r"©|\bcopyright\b|\ball rights reserved\b",
+    "bracket_placeholder": r"\[[^\]\n]*placeholder[^\]\n]*\]",
+}
+_YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
 
 
 def _norm(text: str) -> str:
@@ -71,9 +79,17 @@ def check_input(system: str, text: str, max_chars: int) -> CheckResult:
 
 
 def check_answer(
-    answer: LlmAnswer, *, original: str, urls: list[str], input_chars: int, num_ctx: int
+    answer: LlmAnswer,
+    *,
+    original: str,
+    urls: list[str],
+    input_chars: int,
+    num_ctx: int,
+    head: str = "",
+    tail: str = "",
 ) -> CheckResult:
-    """After the call. `original` is the masked mail text that was sent."""
+    """After the call. `original` is the masked text that was sent; `head` and `tail`
+    are the held-back edge lines, put back before the integrity check."""
     if not answer.prompt_tokens:
         return _fail(TOKEN_COUNT_MISSING)
     ratio = input_chars / answer.prompt_tokens
@@ -104,4 +120,9 @@ def check_answer(
     if first or last or fence:
         return _fail(PREAMBLE, f"pattern={first or last or 'code_fence'}")
 
-    return check_rewrite(text, urls)
+    invented = _new_match(_INVENTED_PATTERNS, norm_answer, norm_original)
+    new_years = set(_YEAR_RE.findall(norm_answer)) - set(_YEAR_RE.findall(norm_original))
+    if invented or new_years:
+        return _fail(INVENTED_CONTENT, f"pattern={invented or 'new_year'}")
+
+    return check_rewrite(join_edges(head, text, tail), urls)

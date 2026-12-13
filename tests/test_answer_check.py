@@ -4,6 +4,7 @@ from phishpipe.answer_check import (
     ANSWER_CUT_OFF,
     INPUT_TOO_LONG,
     INPUT_TRUNCATED,
+    INVENTED_CONTENT,
     PREAMBLE,
     REFUSAL,
     TOKEN_COUNT_MISSING,
@@ -158,3 +159,37 @@ def test_details_have_no_mail_content():
         detail = check(a).detail
         assert "Secret" not in detail
         assert "customer" not in detail
+
+
+# --- invented content ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "pattern"),
+    [
+        (GOOD + "\n[Logo Placeholder]", "bracket_placeholder"),
+        (GOOD + "\n\u00a9 Example Bank", "copyright"),
+        (GOOD + "\nAll rights reserved.", "copyright"),
+        (GOOD + "\nExample Bank 2024", "new_year"),
+    ],
+)
+def test_invented_content(text, pattern):
+    result = check(answer(text))
+    assert result.reason == INVENTED_CONTENT
+    assert result.detail == f"pattern={pattern}"
+
+
+def test_year_and_copyright_from_original_are_allowed():
+    original = ORIGINAL + "\nCopyright 2015 Example Bank"
+    assert check(answer(GOOD + "\n\u00a9 2015 Example Bank"), original=original).ok
+
+
+def test_held_back_edge_lines_count_for_the_integrity_check():
+    urls = ["http://example.com/logo", "http://example.com/login"]
+    body = "Plese login at {{URL_2}}."
+    a = answer("Please log in at {{URL_2}}.")
+    common = {"original": body, "urls": urls, "input_chars": 250, "num_ctx": 4096}
+    assert check_answer(a, **common).reason == MISSING_PLACEHOLDER
+    result = check_answer(a, **common, head="{{URL_1}}\n\n")
+    assert result.ok
+    assert result.text.startswith("http://example.com/logo\n\nPlease")
