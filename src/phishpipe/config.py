@@ -37,6 +37,7 @@ class Config:
     processed_dir: Path
     metadata_file: Path
     texts_dir: Path  # text table, one JSONL file per level
+    trial_dir: Path  # test runs of the rewrite
     date_cutoff: datetime  # timezone-aware, UTC
 
 
@@ -69,5 +70,6 @@ def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
         processed_dir=base / paths["processed"],
         metadata_file=base / paths["metadata"],
         texts_dir=base / paths["texts"],
+        trial_dir=base / paths["trial"],
         date_cutoff=cutoff,
     )

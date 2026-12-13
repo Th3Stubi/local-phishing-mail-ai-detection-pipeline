@@ -1,6 +1,6 @@
 """Text table: one JSONL file per level, one row per mail. Builds the Q0 rows.
 
-Row fields: hash, level, text_source, text (with {{URL_n}}), urls.
+Row fields: hash, level, text_source, text (with {{URL_n}}), urls, run_id (None for Q0).
 Rejected mails go to <level>_rejected.jsonl with hash, reason and detail, never content.
 """
 
@@ -35,6 +35,7 @@ class TextRow:
     text_source: str
     text: str
     urls: list[str]
+    run_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class Rejected:
     level: str
     reason: str
     detail: str = ""
+    run_id: str | None = None
 
 
 def table_file(texts_dir: Path, level: str) -> Path:
@@ -61,6 +63,23 @@ def write_jsonl(path: Path, rows: Iterable[TextRow | Rejected]) -> None:
         for row in rows:
             f.write(json.dumps(asdict(row), ensure_ascii=False) + "\n")
     tmp.replace(path)
+
+
+def append_jsonl(path: Path, row: TextRow | Rejected | dict) -> None:
+    """Append one row and flush, so a stopped run keeps every finished row."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = row if isinstance(row, dict) else asdict(row)
+    with path.open("a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(data, ensure_ascii=False) + "\n")
+        f.flush()
+
+
+def read_hashes(path: Path) -> set[str]:
+    """Hashes of all rows in a JSONL file (empty set if the file does not exist)."""
+    if not path.exists():
+        return set()
+    with path.open(encoding="utf-8") as f:
+        return {json.loads(line)["hash"] for line in f if line.strip()}
 
 
 def read_text_rows(path: Path) -> Iterator[TextRow]:
