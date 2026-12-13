@@ -3,7 +3,8 @@
 Rows are appended one by one. A new run skips mails that already have a row or a
 reject for that level, so a stopped run continues where it ended. Each run writes a
 record to runs.jsonl at the start (status "running") and again at the end; the last
-record of a run_id counts. A run that was killed stays "running".
+record of a run_id counts. A run that was killed stays "running". Lines that are only a
+placeholder at the start and end are held back from the model (see edge_lines).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from typing import Any
 
 from phishpipe.answer_check import check_answer, check_input
 from phishpipe.config import DEFAULT_CONFIG, Config, load_config
+from phishpipe.edge_lines import join_edges, split_edges
 from phishpipe.llm import LocalLlm
 from phishpipe.prompts import Prompt, load_prompt
 from phishpipe.text_table import (
@@ -140,26 +142,29 @@ def _rewrite_level(
         if row.hash in done:
             counts["skipped_done"] += 1
             continue
-        checked = check_input(prompt.text, row.text, config.model.max_input_chars)
+        head, body, tail = split_edges(row.text)
+        checked = check_input(prompt.text, body, config.model.max_input_chars)
         if not checked.ok:
             _reject(rej_file, row, level, checked.reason, checked.detail, run_id, counts)
             continue
 
-        answer = llm.ask(prompt.text, row.text, prompt.temperature)
+        answer = llm.ask(prompt.text, body, prompt.temperature)
         seconds += answer.duration_s
         record["llm_seconds"][level] = round(seconds, 1)
         result = check_answer(
             answer,
-            original=row.text,
+            original=body,
             urls=row.urls,
-            input_chars=len(prompt.text) + len(row.text),
+            input_chars=len(prompt.text) + len(body),
             num_ctx=config.model.num_ctx,
+            head=head,
+            tail=tail,
         )
         if not result.ok:
             _reject(rej_file, row, level, result.reason, result.detail, run_id, counts)
             continue
 
-        text = answer.text.replace("\r\n", "\n").strip()
+        text = join_edges(head, answer.text.replace("\r\n", "\n").strip(), tail)
         append_jsonl(out_file, TextRow(row.hash, level, row.text_source, text, row.urls, run_id))
         counts["written"] += 1
         log.info("%s %s: written (%.1f s)", level, row.hash[:12], answer.duration_s)
