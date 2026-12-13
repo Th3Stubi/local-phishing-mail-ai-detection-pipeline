@@ -7,7 +7,9 @@ the temperature is given per call (one per rewrite level).
 from __future__ import annotations
 
 import argparse
+import json
 import time
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -51,6 +53,12 @@ class LocalLlm:
                 return m.digest
         name = self.model.name
         raise LookupError(f"model {name!r} not found, run: ollama pull {name}")
+
+    def server_version(self) -> str:
+        """Return the Ollama server version (for the run log)."""
+        url = self.model.host.rstrip("/") + "/api/version"
+        with urllib.request.urlopen(url, timeout=10) as response:  # local host only, see __init__
+            return str(json.load(response)["version"])
 
     def ask(self, system: str, user: str, temperature: float) -> LlmAnswer:
         start = time.perf_counter()

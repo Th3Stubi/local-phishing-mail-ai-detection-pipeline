@@ -110,7 +110,7 @@ def test_rejected_log_has_no_mail_content(config):
     build_q0(config)
     raw = rejected_file(config.texts_dir, "Q0").read_text(encoding="utf-8")
     assert "..." not in raw
-    assert set(json.loads(raw)) == {"hash", "level", "reason", "detail"}
+    assert set(json.loads(raw)) == {"hash", "level", "reason", "detail", "run_id"}
 
 
 def test_jsonl_keeps_newlines_quotes_and_unicode(tmp_path):
