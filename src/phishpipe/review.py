@@ -11,7 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 from phishpipe.config import DEFAULT_CONFIG, Config, load_config
-from phishpipe.rewrite import RUNS_FILE
+from phishpipe.rewrite import read_runs
 from phishpipe.text_table import LEVEL_Q0, read_text_rows, rejected_file, table_file
 
 LEVELS = ["Q1", "Q2"]
@@ -47,7 +47,7 @@ def summary(config: Config, out_dir: Path) -> str:
                      f"of {done} ({100 * len(written) / done:.0f} % ok)")
         for reason, n in reasons.most_common():
             lines.append(f"    {reason}: {n}")
-    runs = _jsonl(out_dir / RUNS_FILE)
+    runs = read_runs(out_dir)
     calls = sum(sum(c.values()) - c.get("skipped_done", 0)
                 for r in runs for c in r["counts"].values())
     llm_seconds = sum(sum(r.get("llm_seconds", {}).values()) for r in runs)

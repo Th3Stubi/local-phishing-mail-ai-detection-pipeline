@@ -3,9 +3,10 @@ from dataclasses import replace
 
 import pytest
 
+from phishpipe import rewrite
 from phishpipe.config import load_config
 from phishpipe.llm import LlmAnswer
-from phishpipe.rewrite import RUNS_FILE, run_rewrite, select_rows
+from phishpipe.rewrite import RUNS_FILE, read_runs, run_rewrite, select_rows
 from phishpipe.text_table import (
     TextRow,
     read_text_rows,
@@ -129,8 +130,31 @@ def test_stopped_run_continues_without_duplicates(config):
     assert len(llm.calls) == 3
     assert record["counts"]["Q1"] == {"skipped_done": 2, "written": 3}
 
-    runs = jsonl(out / RUNS_FILE)
-    assert [r["status"] for r in runs] == ["aborted", "done"]
+    assert [r["status"] for r in read_runs(out)] == ["aborted", "done"]
+    all_records = [r["status"] for r in jsonl(out / RUNS_FILE)]
+    assert all_records == ["running", "aborted", "running", "done"]
+
+
+def test_killed_run_keeps_its_settings(config):
+    """A hard kill skips `finally`; the start record must already be there."""
+
+    class Killed(BaseException):
+        pass
+
+    class KilledLlm(FakeLlm):
+        def ask(self, system, user, temperature):
+            if self.calls:
+                raise Killed
+            return super().ask(system, user, temperature)
+
+    out = config.trial_dir
+    with pytest.raises(Killed):
+        run_rewrite(config, ["Q1"], out, llm=KilledLlm())
+    first_line = json.loads((out / RUNS_FILE).read_text(encoding="utf-8").splitlines()[0])
+    assert first_line["status"] == "running"
+    assert first_line["model_digest"] == "fakedigest"
+    row = next(read_text_rows(table_file(out, "Q1")))
+    assert row.run_id == first_line["run_id"]
 
 
 def test_rejected_mails_are_skipped_in_the_next_run(config):
@@ -143,7 +167,7 @@ def test_rejected_mails_are_skipped_in_the_next_run(config):
 
 def test_run_record_has_settings(config):
     record = run_rewrite(config, ["Q1", "Q2"], config.trial_dir, limit=2, llm=FakeLlm())
-    saved = jsonl(config.trial_dir / RUNS_FILE)[-1]
+    saved = read_runs(config.trial_dir)[-1]
     assert saved == json.loads(json.dumps(record))
     assert saved["model"] == config.model.name
     assert saved["model_digest"] == "fakedigest"
@@ -170,3 +194,12 @@ def test_sample_is_fixed_and_nested():
     assert set(r.hash for r in small) <= set(r.hash for r in big)
     assert select_rows(all_rows, 3, seed=7) != small
     assert select_rows(all_rows, None, seed=42) == all_rows
+
+
+def test_ctrl_c_gives_short_message_and_exit_code(monkeypatch, caplog):
+    def stop(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(rewrite, "run_rewrite", stop)
+    assert rewrite.main(["--levels", "Q1", "--limit", "1"]) == 130
+    assert "Ctrl+C" in caplog.text
