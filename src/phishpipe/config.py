@@ -28,6 +28,12 @@ class LevelConfig:
 
 
 @dataclass(frozen=True)
+class Q0Filter:
+    min_words: int
+    min_english_confidence: float
+
+
+@dataclass(frozen=True)
 class Config:
     model: ModelConfig
     seed: int
@@ -39,6 +45,7 @@ class Config:
     texts_dir: Path  # text table, one JSONL file per level
     trial_dir: Path  # test runs of the rewrite
     date_cutoff: datetime  # timezone-aware, UTC
+    q0_filter: Q0Filter
 
 
 def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
@@ -47,6 +54,7 @@ def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
     base = path.parent
     paths = data["paths"]
     m = data["model"]
+    qf = data["q0_filter"]
     cutoff = datetime.strptime(str(data["date_cutoff"]), "%Y-%m-%d").replace(tzinfo=UTC)
     return Config(
         model=ModelConfig(
@@ -72,4 +80,8 @@ def load_config(path: Path | str = DEFAULT_CONFIG) -> Config:
         texts_dir=base / paths["texts"],
         trial_dir=base / paths["trial"],
         date_cutoff=cutoff,
+        q0_filter=Q0Filter(
+            min_words=int(qf["min_words"]),
+            min_english_confidence=float(qf["min_english_confidence"]),
+        ),
     )

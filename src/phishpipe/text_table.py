@@ -2,6 +2,7 @@
 
 Row fields: hash, level, text_source, text (with {{URL_n}}), urls, run_id (None for Q0).
 Rejected mails go to <level>_rejected.jsonl with hash, reason and detail, never content.
+Q0 also rejects texts that are too short or not English (see language.py).
 """
 
 from __future__ import annotations
@@ -11,13 +12,14 @@ import csv
 import json
 import logging
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass
 from email import message_from_bytes
 from pathlib import Path
 
 from phishpipe.config import DEFAULT_CONFIG, Config, load_config
 from phishpipe.integrity import check_rewrite
+from phishpipe.language import check_language, lingua_english_confidence
 from phishpipe.mail_text import NO_TEXT, extract_mail_text
 from phishpipe.urls import PlaceholderConflictError
 
@@ -94,7 +96,10 @@ def _read_hashes(metadata_file: Path) -> list[str]:
         return [row["hash"] for row in csv.DictReader(f)]
 
 
-def build_q0(config: Config) -> Counter:
+def build_q0(
+    config: Config,
+    english_confidence: Callable[[str], float] = lingua_english_confidence,
+) -> Counter:
     """Build the Q0 rows for every mail in the metadata table. Returns counts."""
     rows: list[TextRow] = []
     rejected: list[Rejected] = []
@@ -122,6 +127,13 @@ def build_q0(config: Config) -> Counter:
         check = check_rewrite(mail.text, mail.urls)
         if not check.ok:
             reject(digest, check.reason, check.detail)
+            continue
+        f = config.q0_filter
+        reason, detail = check_language(
+            mail.text, f.min_words, f.min_english_confidence, english_confidence
+        )
+        if reason:
+            reject(digest, reason, detail)
             continue
         rows.append(TextRow(digest, LEVEL_Q0, mail.source, mail.text, mail.urls))
         counts[f"written_{mail.source}"] += 1
