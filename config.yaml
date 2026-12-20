@@ -28,5 +28,11 @@ paths:
   texts: data/processed/texts
   trial: data/processed/trial   # test runs, kept apart from the real Q1/Q2 files
 
+# Q0 filter: texts that are too short or not English are rejected and logged
+# in q0_rejected.jsonl. English is checked offline with lingua (extra "lang").
+q0_filter:
+  min_words: 10                # fewer words (placeholders not counted) = too_short
+  min_english_confidence: 0.5  # lingua confidence for English (0-1); below = not_english
+
 # Keep only emails with a Date header before this day (UTC).
 date_cutoff: "2022-12-01"
