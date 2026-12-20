@@ -110,10 +110,17 @@ def test_too_long_input_is_not_sent(config):
     assert {r["reason"] for r in jsonl(rejected_file(cfg.trial_dir, "Q1"))} == {"input_too_long"}
 
 
+def with_temperatures(config, q1: float, q2: float):
+    levels = {"Q1": replace(config.levels["Q1"], temperature=q1),
+              "Q2": replace(config.levels["Q2"], temperature=q2)}
+    return replace(config, levels=levels)
+
+
 def test_each_level_uses_its_temperature(config):
+    config = with_temperatures(config, 0.1, 0.7)
     llm = FakeLlm()
     run_rewrite(config, ["Q1", "Q2"], config.trial_dir, limit=1, llm=llm)
-    assert [t for _, t in llm.calls] == [0.2, 0.6]
+    assert [t for _, t in llm.calls] == [0.1, 0.7]
     assert len(rows(table_file(config.trial_dir, "Q2"))) == 1
 
 
@@ -166,6 +173,7 @@ def test_rejected_mails_are_skipped_in_the_next_run(config):
 
 
 def test_run_record_has_settings(config):
+    config = with_temperatures(config, 0.1, 0.7)
     record = run_rewrite(config, ["Q1", "Q2"], config.trial_dir, limit=2, llm=FakeLlm())
     saved = read_runs(config.trial_dir)[-1]
     assert saved == json.loads(json.dumps(record))
@@ -176,7 +184,7 @@ def test_run_record_has_settings(config):
     assert saved["selected"] == 2
     assert set(saved["levels"]) == {"Q1", "Q2"}
     assert len(saved["levels"]["Q1"]["prompt_sha256"]) == 64
-    assert saved["levels"]["Q2"]["temperature"] == 0.6
+    assert saved["levels"]["Q2"]["temperature"] == 0.7
 
 
 def test_q0_folder_is_not_written(config):

@@ -4,21 +4,21 @@ model:
   name: "gemma4:e4b"
   host: "http://localhost:11434"
   num_ctx: 4096       # context window in tokens (prompt + answer)
-  max_input_chars: 6000  # system prompt + mail text; longer mails are rejected, not cut
+  max_input_chars: 7000  # system prompt + mail text; longer mails are rejected, not cut
   think: false        # no "thinking" output, only the answer
   timeout_s: 600      # per request
 
 seed: 42
 
 # Rewrite levels: prompt file (relative to this file) and temperature.
-# Temperatures may change after the 20-mail test.
+# Temperature 0 = always the most likely word, so runs repeat word for word.
 levels:
   Q1:
     prompt: prompts/q1_fix_errors.txt
-    temperature: 0.2
+    temperature: 0
   Q2:
     prompt: prompts/q2_professional.txt
-    temperature: 0.6
+    temperature: 0
 
 paths:
   raw: data/raw
