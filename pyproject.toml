@@ -23,6 +23,9 @@ llm = [
 lang = [
     "lingua-language-detector>=2.2",
 ]
+quality = [
+    "language_tool_python==3.4.0",  # downloads LanguageTool 6.6 once, runs it locally
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
