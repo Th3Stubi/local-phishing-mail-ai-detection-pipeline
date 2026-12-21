@@ -12,7 +12,8 @@ This page describes what happens in the project, step by step, and what you have
 | 4 | Q0 text table | `q0.jsonl`: one row per usable mail; rejects with reasons | done |
 | 5 | LLM rewrite | `q1.jsonl` (errors fixed) and `q2.jsonl` (professional), every answer checked | done |
 | 6 | Review | summary, list and side-by-side view of Q0/Q1/Q2 | done |
-| 7 | Baseline classifier | detection results per level: text, metadata, hybrid | planned |
+| 7 | Language error count | errors per 100 words for Q0, Q1 and Q2 (LanguageTool) | done |
+| 8 | Baseline classifier | detection results per level: text, metadata, hybrid | planned |
 
 Q0 is the original text and needs no rewrite. Q3 (personalized) is optional.
 
@@ -102,7 +103,19 @@ All data folders are in `.gitignore`. Every rejected mail is logged with a reaso
   - one mail in all levels: `python -m phishpipe.review --dir data/processed/texts <hash prefix>`
 - **Status:** done.
 
-## 7. Baseline classifier
+## 7. Language error count
+
+- **What happens:** LanguageTool counts language errors in Q0, Q1 and Q2 of every mail that has all three levels. This checks that the errors really drop from Q0 to Q2 (K3).
+- **Tool:** LanguageTool 6.6 (official release, LGPL-2.1), started as a local server through `language_tool_python` 3.4.0 (extra `quality`). It is downloaded once and needs Java. No remote server is used. Language: en-US.
+- **Before counting:** each placeholder becomes its own neutral URL (`https://example.com/<n>`).
+- **Not counted:** spelling hits on names, acronyms and codes (ALL CAPS, CamelCase, digits, addresses). They stay the same in every level. They are counted separately (`ignored_name_or_code` per mail, raw total `errors_all` in the summary).
+- **Output** (in the texts folder, numbers only):
+  - `error_counts.csv`: one row per mail and level with words, errors, ignored hits and errors per category
+  - `error_summary.json`: per level mails, words, errors, errors per 100 words (all words together), median of the per-mail rate, mails without errors, categories per 100 words, plus the LanguageTool version
+- **Command:** `python -m phishpipe.error_count [--dir DIR]`
+- **Status:** done.
+
+## 8. Baseline classifier
 
 - **What happens:** A simple classifier (TF-IDF with logistic regression) is tested on each level in three variants: **text** (only the mail text), **metadata** (only headers and links), and **hybrid** (text and metadata together).
 - **Why hybrid:** it shows whether metadata can make up for the loss when the rewritten text no longer looks suspicious.
@@ -127,5 +140,14 @@ Final run on 2026-12-20, prompts `89b5c0d98ee8` (Q1) and `7f6294bd6233` (Q2), te
 - **Different texts:** many mails share the same text with different headers. The 271 Q0 mails have only 182 different texts; 129 mails are in 40 groups of the same or nearly the same text (word 3-gram Jaccard >= 0.8).
 - **How much the text changes** (word similarity, 1 = identical, median): Q0 to Q1 0.96, Q1 to Q2 0.69. Q2 is about 10% longer than Q0 (median).
 - **Speed:** about 3.4 s per mail and level, about 31 minutes for Q1 and Q2 of all 271 mails.
-- **Hand check:** 29 of 50 random mails checked so far, Q1 and Q2 fine in all 29. 19 outliers (very different length or similarity) checked; they showed the non-English mails, which led to the language filter.
+- **Hand check:** 50 random mails checked, Q1 and Q2 fine in all 50. 19 outliers (very different length or similarity) checked; they showed the non-English mails, which led to the language filter.
+- **Language errors** (LanguageTool 6.6, en-US, 261 mails with all three levels, names and codes not counted):
+
+  | Level | Errors per 100 words | Median per mail (per 100 words) | Mails without errors |
+  |---|---|---|---|
+  | Q0 | 2.12 | 1.28 | 91 |
+  | Q1 | 0.50 | 0 | 182 |
+  | Q2 | 0.27 | 0 | 213 |
+
+  Grammar drops from 0.29 (Q0) to 0.12 (Q1) and 0.00 (Q2), typos from 0.79 to 0.19 and 0.15, typography from 0.42 to 0.02 and 0.03 per 100 words. Q1 keeps the brand spoof "Pay Pal" on purpose, so a few grammar hits stay. Part of the typography hits in Q0 (space before a bracket) may come from the HTML to text step (`TEXT (URL)`), not from the original mail.
 - **Repeatability:** with temperature 0, two runs of the same 20 mails gave identical Q1 texts (20 of 20). Q2 texts were identical in 12 of 20; the other 8 were very similar (word similarity median 0.96). The cause is small number differences in Ollama between runs. The stored dataset and `runs.jsonl` are the reference.
