@@ -1,4 +1,5 @@
-"""Look at rewrite results: a summary, a list of mails, or Q0/Q1/Q2 of one mail side by side.
+"""Look at rewrite results: a summary (total and per year), a list of mails, or Q0/Q1/Q2
+of one mail side by side. The year is the Date header year from the metadata table.
 
 Only prints to the terminal, never writes files.
 """
@@ -11,6 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 from phishpipe.config import DEFAULT_CONFIG, Config, load_config
+from phishpipe.error_count import UNKNOWN, read_origin
 from phishpipe.rewrite import read_runs
 from phishpipe.text_table import LEVEL_Q0, read_text_rows, rejected_file, table_file
 
@@ -34,12 +36,35 @@ def _status(out_dir: Path) -> dict[str, dict[str, str]]:
     return status
 
 
+def _year_lines(level_rows: list[dict], level_rejects: list[dict], q0_years: Counter,
+                year_of: dict[str, str]) -> list[str]:
+    """One line per year: ok, rejected, open (Q0 mails not done yet) and the reject reasons."""
+    ok = Counter(year_of.get(r["hash"], UNKNOWN) for r in level_rows)
+    reasons: dict[str, Counter] = {}
+    for r in level_rejects:
+        reasons.setdefault(year_of.get(r["hash"], UNKNOWN), Counter())[r["reason"]] += 1
+    lines = []
+    for year in sorted(set(q0_years) | set(ok) | set(reasons)):
+        rejected = sum(reasons.get(year, Counter()).values())
+        done = ok[year] + rejected
+        share = f"{100 * ok[year] / done:.0f} % ok" if done else "-"
+        open_ = max(q0_years[year] - done, 0)
+        why = ", ".join(f"{k} {n}" for k, n in reasons.get(year, Counter()).most_common())
+        lines.append(f"    {year}: {ok[year]} ok, {rejected} rejected, {open_} open "
+                     f"of {q0_years[year]} Q0 ({share})" + (f"  [{why}]" if why else ""))
+    return lines
+
+
 def summary(config: Config, out_dir: Path) -> str:
     lines = [f"folder: {out_dir}"]
-    total_q0 = sum(1 for _ in read_text_rows(table_file(config.texts_dir, LEVEL_Q0)))
+    q0 = list(read_text_rows(table_file(config.texts_dir, LEVEL_Q0)))
+    total_q0 = len(q0)
+    year_of = {h: year for h, (_, year) in read_origin(config.metadata_file).items()}
+    q0_years = Counter(year_of.get(r.hash, UNKNOWN) for r in q0)
     for level in LEVELS:
         written = _jsonl(table_file(out_dir, level))
-        reasons = Counter(r["reason"] for r in _jsonl(rejected_file(out_dir, level)))
+        rejects = _jsonl(rejected_file(out_dir, level))
+        reasons = Counter(r["reason"] for r in rejects)
         if not written and not reasons:
             continue
         done = len(written) + sum(reasons.values())
@@ -47,6 +72,8 @@ def summary(config: Config, out_dir: Path) -> str:
                      f"of {done} ({100 * len(written) / done:.0f} % ok)")
         for reason, n in reasons.most_common():
             lines.append(f"    {reason}: {n}")
+        lines.append("  per year (Date header):")
+        lines.extend(_year_lines(written, rejects, q0_years, year_of))
     runs = read_runs(out_dir)
     calls = sum(sum(c.values()) - c.get("skipped_done", 0)
                 for r in runs for c in r["counts"].values())

@@ -11,7 +11,13 @@ from phishpipe.text_table import table_file, write_jsonl
 
 @pytest.fixture
 def config(tmp_path):
-    cfg = replace(load_config(), texts_dir=tmp_path / "texts", trial_dir=tmp_path / "trial")
+    cfg = replace(load_config(), texts_dir=tmp_path / "texts", trial_dir=tmp_path / "trial",
+                  metadata_file=tmp_path / "metadata.csv")
+    cfg.metadata_file.write_text(
+        "source,year,hash\n"
+        f"phishing-2015,2015,{1:064x}\nphishing-2017,2016,{2:064x}\nphishing-2017,2017,{3:064x}\n",
+        encoding="utf-8",
+    )
     write_jsonl(table_file(cfg.texts_dir, "Q0"), [q0_row(n) for n in range(1, 4)])
     run_rewrite(cfg, ["Q1", "Q2"], cfg.trial_dir, llm=FakeLlm({"Mail 2": "I cannot help."}))
     return cfg
@@ -23,6 +29,22 @@ def test_summary(config):
     assert "refusal: 1" in text
     assert "model gemma4:e4b" in text
     assert "s per mail and level" in text
+
+
+def test_summary_per_year(config):
+    text = summary(config, config.trial_dir)
+    assert "2015: 1 ok, 0 rejected, 0 open of 1 Q0 (100 % ok)" in text
+    assert "2016: 0 ok, 1 rejected, 0 open of 1 Q0 (0 % ok)  [refusal 1]" in text
+    assert "2017: 1 ok, 0 rejected, 0 open of 1 Q0 (100 % ok)" in text
+
+
+def test_summary_shows_open_mails_and_unknown_year(config):
+    config.metadata_file.write_text(f"source,year,hash\nphishing-2015,2015,{1:064x}\n",
+                                    encoding="utf-8")
+    write_jsonl(table_file(config.texts_dir, "Q0"),
+                [q0_row(n) for n in range(1, 4)] + [q0_row(4)])  # mail 4 not rewritten yet
+    text = summary(config, config.trial_dir)
+    assert "unknown: 1 ok, 1 rejected, 1 open of 3 Q0 (50 % ok)  [refusal 1]" in text
 
 
 def test_list(config):
