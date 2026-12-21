@@ -3,7 +3,8 @@
 Only mails that have all three levels are counted. Each placeholder becomes its own
 neutral URL first. Spelling hits on names, acronyms and codes (ALL CAPS, CamelCase,
 digits, addresses) are not counted, because they stay the same in every level; the
-raw total is kept as `errors_all`. The output has numbers only.
+raw total is kept as `errors_all`. Results are given in total and per year (Date header
+year from the metadata table). The output has numbers only.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ SUMMARY_FILE = "error_summary.json"
 # Takes a text, returns (category, rule id, marked text) per hit, for example ("TYPOS", ...).
 Checker = Callable[[str], list[tuple[str, str, str]]]
 IGNORED = "IGNORED_NAME_OR_CODE"
+UNKNOWN = "unknown"  # mail not in the metadata table
 _NAME_OR_CODE = re.compile(r"\d|[@./_\\:]|[a-z][A-Z]")
 
 
@@ -49,6 +51,8 @@ class MailCount:
     words: int
     categories: Counter = field(default_factory=Counter)
     ignored: int = 0
+    source: str = UNKNOWN
+    year: str = UNKNOWN
 
     @property
     def errors(self) -> int:
@@ -64,6 +68,14 @@ def is_name_or_code(rule_id: str, marked: str) -> bool:
     if not rule_id.startswith(SPELLING_RULE_PREFIX):
         return False
     return (marked.isupper() and len(marked) > 1) or bool(_NAME_OR_CODE.search(marked))
+
+
+def read_origin(metadata_file: Path | None) -> dict[str, tuple[str, str]]:
+    """hash -> (source, year) from the metadata table; empty if there is no table."""
+    if metadata_file is None or not metadata_file.exists():
+        return {}
+    with metadata_file.open(newline="", encoding="utf-8") as f:
+        return {r["hash"]: (r["source"], r["year"]) for r in csv.DictReader(f)}
 
 
 def load_levels(texts_dir: Path) -> dict[str, dict[str, str]]:
@@ -119,14 +131,22 @@ def summarize(counts: list[MailCount]) -> dict:
     return summary
 
 
+def summarize_by_year(counts: list[MailCount]) -> dict:
+    """The same summary for each year on its own."""
+    years = sorted({c.year for c in counts})
+    return {year: summarize([c for c in counts if c.year == year]) for year in years}
+
+
 def write_counts(path: Path, counts: list[MailCount]) -> None:
     names = sorted({name for c in counts for name in c.categories})
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["hash", "level", "words", "errors", IGNORED.lower(), *names])
+        head = ["hash", "source", "year", "level", "words", "errors", IGNORED.lower()]
+        writer.writerow([*head, *names])
         for c in counts:
             cells = [c.categories[n] for n in names]
-            writer.writerow([c.hash, c.level, c.words, c.errors, c.ignored, *cells])
+            row = [c.hash, c.source, c.year, c.level, c.words, c.errors, c.ignored]
+            writer.writerow([*row, *cells])
 
 
 @contextmanager
@@ -159,19 +179,23 @@ def wrapper_version() -> str | None:
         return None
 
 
-def run(texts_dir: Path, check: Checker | None = None) -> dict:
+def run(texts_dir: Path, check: Checker | None = None, metadata_file: Path | None = None) -> dict:
     levels = load_levels(texts_dir)
     if check is None:
         with language_tool() as lt_check:
             counts = count_errors(levels, lt_check)
     else:
         counts = count_errors(levels, check)
+    origin = read_origin(metadata_file)
+    for c in counts:
+        c.source, c.year = origin.get(c.hash, (UNKNOWN, UNKNOWN))
     summary = {
         "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "languagetool_version": LT_VERSION,
         "language_tool_python_version": wrapper_version(),
         "language": LANGUAGE,
         "levels": summarize(counts),
+        "by_year": summarize_by_year(counts),
     }
     write_counts(texts_dir / COUNTS_FILE, counts)
     (texts_dir / SUMMARY_FILE).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
@@ -193,6 +217,11 @@ def print_summary(summary: dict) -> None:
         per_level = [summary["levels"][lv]["categories_per_100_words"] for lv in LEVELS]
         cells = "".join(f"{c.get(name, 0.0):>8}" for c in per_level)
         print(f"  {name:22}{cells}")
+    print("errors per 100 words by year:")
+    print(f"  {'year':8} {'mails':>6}" + "".join(f"{level:>8}" for level in LEVELS))
+    for year, levels in summary["by_year"].items():
+        cells = "".join(f"{levels[lv]['per_100_words']:>8}" for lv in LEVELS)
+        print(f"  {year:8} {levels['Q0']['mails']:>6}{cells}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -202,8 +231,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    texts_dir = args.dir or load_config(args.config).texts_dir
-    print_summary(run(texts_dir))
+    config = load_config(args.config)
+    texts_dir = args.dir or config.texts_dir
+    print_summary(run(texts_dir, metadata_file=config.metadata_file))
     print(f"written: {texts_dir / COUNTS_FILE}, {texts_dir / SUMMARY_FILE}")
     return 0
 

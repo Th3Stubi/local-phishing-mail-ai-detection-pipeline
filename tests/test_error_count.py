@@ -92,10 +92,47 @@ def test_run_counts_per_level_and_writes_files(tmp_path):
     rows = list(csv.DictReader((tmp_path / COUNTS_FILE).open(encoding="utf-8")))
     assert len(rows) == 6
     assert set(rows[0]) == {
-        "hash", "level", "words", "errors", "ignored_name_or_code", "GRAMMAR", "TYPOS"
+        "hash", "source", "year", "level", "words", "errors", "ignored_name_or_code",
+        "GRAMMAR", "TYPOS",
     }
+    assert {r["year"] for r in rows} == {"unknown"}  # no metadata table given
     saved = json.loads((tmp_path / SUMMARY_FILE).read_text(encoding="utf-8"))
     assert saved["levels"] == levels
+
+
+def write_metadata(path, rows):
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["source", "year", "hash"])
+        writer.writerows(rows)
+
+
+def test_results_per_year(tmp_path):
+    make_tables(tmp_path)
+    metadata = tmp_path / "metadata.csv"
+    write_metadata(
+        metadata, [["phishing-2015", "2015", "a" * 64], ["phishing-2017", "2016", "b" * 64]]
+    )
+    summary = run(tmp_path, fake_check, metadata)
+
+    assert list(summary["by_year"]) == ["2015", "2016"]  # year from the Date header, not the file
+    for year in ("2015", "2016"):
+        assert summary["by_year"][year]["Q0"]["mails"] == 1
+        assert summary["by_year"][year]["Q0"]["errors"] == 5
+        assert summary["by_year"][year]["Q1"]["errors"] == 0
+    assert summary["levels"]["Q0"]["mails"] == 2  # total stays
+
+    rows = list(csv.DictReader((tmp_path / COUNTS_FILE).open(encoding="utf-8")))
+    origin = {(r["hash"][0], r["source"], r["year"]) for r in rows}
+    assert origin == {("a", "phishing-2015", "2015"), ("b", "phishing-2017", "2016")}
+
+
+def test_mail_missing_from_metadata_is_unknown(tmp_path):
+    make_tables(tmp_path)
+    metadata = tmp_path / "metadata.csv"
+    write_metadata(metadata, [["phishing-2015", "2015", "a" * 64]])
+    by_year = run(tmp_path, fake_check, metadata)["by_year"]
+    assert {year: by_year[year]["Q0"]["mails"] for year in by_year} == {"2015": 1, "unknown": 1}
 
 
 def test_only_mails_with_all_three_levels_are_counted(tmp_path):
